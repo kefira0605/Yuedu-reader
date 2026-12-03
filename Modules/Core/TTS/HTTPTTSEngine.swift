@@ -98,6 +98,10 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     // cloud-TTS request (and its first-audio latency) reasonable.
     private let targetChunkLength = 300
 
+    /// 段间停顿（秒）。MiMo 等 HTTP 语音按 300 字切块并「无缝排队」，导致上一段刚读完
+    /// 下一段立刻接上；系统语音在标点处自带停顿，这里只补块与块之间的静默。
+    private let paragraphGapSeconds: TimeInterval = 0.5
+
     init(audioProvider: TTSAudioProvider? = nil) {
         self.injectedAudioProvider = audioProvider
         self.audioProvider = audioProvider ?? CustomHTTPProvider()
@@ -610,6 +614,8 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     /// when its audio format differs from the playing one's, or when it will not decode (the
     /// boundary path then reports that failure against the right segment).
     private func enqueueNextIfReady() {
+        // 需要段间停顿时不预排队：交给边界路径统一延后，避免上一块刚结束下一块已贴上来。
+        guard paragraphGapSeconds <= 0 else { return }
         let next = currentIndex + 1
         guard isPlaying, !isPaused, !isWaitingForNextUnit,
               loadedPlayerIndex == currentIndex, queuedPlayerIndex == nil,
@@ -822,7 +828,17 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
 
         guard isPlaying, !isPaused else { return }
         gapTrace.segmentEnded(finishedIndex)
-        playChunk(at: finishedIndex + 1, token: playbackToken)
+
+        let token = playbackToken
+        let gap = paragraphGapSeconds
+        guard gap > 0 else {
+            playChunk(at: finishedIndex + 1, token: token)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + gap) { [weak self] in
+            guard let self, self.isPlaying, !self.isPaused, self.playbackToken == token else { return }
+            self.playChunk(at: finishedIndex + 1, token: token)
+        }
     }
 
     private func handlePageChunksFinished(token: UUID) {
