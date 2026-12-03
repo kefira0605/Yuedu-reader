@@ -116,3 +116,4 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for convent
 ## License
 
 Source code is licensed under the [Mozilla Public License 2.0](LICENSE). The Yuedu name, app icon, logo, screenshots, and other brand assets are not licensed under the MPL; see [TRADEMARKS.md](TRADEMARKS.md). Versions released before the license transition remain available under the license that applied when they were published; see [LICENSING.md](LICENSING.md).
+
